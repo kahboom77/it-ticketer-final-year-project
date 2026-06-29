@@ -1,0 +1,271 @@
+﻿{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="home-eyebrow">Requester tracking</div>
+    <h1 class="h3 mb-1">Ticket #{{ ticket.id }}</h1>
+    <p class="text-muted mb-0">Review ticket progress, technician updates, proof of fix, and closure confirmation.</p>
+  </div>
+  <div class="text-md-end">
+    {{ ui.status_chip(ticket.status) }}
+    <div class="small text-muted mt-2">
+      Created {{ ticket.created_at.strftime("%Y-%m-%d %H:%M") }} UTC<br>
+      Updated {{ ticket.updated_at.strftime("%Y-%m-%d %H:%M") }} UTC
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="panel mb-3">
+      <h2 class="h5 mb-3">Issue summary</h2>
+      <div class="mb-3">
+        <div class="text-muted small">Issue Title</div>
+        <div class="fw-semibold fs-5">{{ ticket.issue_title }}</div>
+      </div>
+      <div class="mb-3">
+        <div class="text-muted small">Description</div>
+        <div style="white-space: pre-wrap;">{{ ticket.description }}</div>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <div class="verification-summary h-100">
+            <div class="text-muted small">Category</div>
+            <div class="fw-semibold">{{ ticket.category }}</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="verification-summary h-100">
+            <div class="text-muted small">Priority</div>
+            {{ ui.priority_chip(ticket.priority) }}
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="verification-summary h-100">
+            <div class="text-muted small">Assigned Technician</div>
+            <div class="fw-semibold">{% if ticket.assigned_technician %}{{ ticket.assigned_technician.name }}{% else %}Unassigned{% endif %}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel mb-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 mb-0">Public updates</h2>
+        {% if public_msgs %}<span class="status-chip info">{{ public_msgs|length }} update{% if public_msgs|length != 1 %}s{% endif %}</span>{% endif %}
+      </div>
+      {% if public_msgs %}
+        <div class="list-group list-group-flush">
+          {% for m in public_msgs %}
+            <div class="list-group-item px-0">
+              <div class="d-flex justify-content-between gap-3">
+                <div class="fw-semibold">{{ m.author_role }}</div>
+                <div class="text-muted small">{{ m.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</div>
+              </div>
+              <div style="white-space: pre-wrap;">{{ m.content }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="text-muted small">No public messages yet.</div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <h2 class="h5 mb-3">Files and verification</h2>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="verification-step h-100">
+            <div class="fw-semibold mb-2">Submitted attachments</div>
+            {% if issue_files %}
+              <ul class="list-unstyled mb-0 small">
+                {% for a in issue_files %}
+                  <li class="mb-1"><a href="{{ url_for('download_attachment', attachment_id=a.id) }}">{{ a.filename }}</a> <span class="text-muted">SHA-256: {{ a.sha256[:10] }}...</span></li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <div class="text-muted small">None</div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="verification-step h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="fw-semibold">Proof of Fix</div>
+              {% if proof_files %}<span class="status-chip success">Uploaded</span>{% else %}<span class="status-chip warning">Waiting</span>{% endif %}
+            </div>
+            {% if proof_files %}
+              <div class="d-grid gap-2">
+                {% for a in proof_files %}
+                  {% set fname = a.filename|lower %}
+                  <div class="bg-white border rounded p-2 small">
+                    {% if fname.endswith('.png') or fname.endswith('.jpg') or fname.endswith('.jpeg') or fname.endswith('.gif') or fname.endswith('.webp') %}
+                      <img class="proof-thumb mb-2" src="{{ url_for('preview_attachment', attachment_id=a.id) }}" alt="Proof of fix preview">
+                    {% endif %}
+                    <div><a href="{{ url_for('download_attachment', attachment_id=a.id) }}">{{ a.filename }}</a></div>
+                    {% if a.description %}<div class="mt-1">{{ a.description }}</div>{% endif %}
+                    <div class="text-muted">Uploaded {{ a.created_at.strftime("%Y-%m-%d %H:%M") }} UTC · SHA-256: {{ a.sha256[:10] }}...</div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="text-muted small">The technician has not uploaded proof yet.</div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="col-12">
+          <div class="verification-step">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="fw-semibold">Health check result</div>
+              {% if health %}{{ ui.status_chip(health.result) }}{% else %}<span class="status-chip warning">Not recorded</span>{% endif %}
+            </div>
+            {% if health %}
+              <div class="small text-muted mb-2">Latest result recorded {{ health.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</div>
+              {% if health_display and health_display.failure_reason %}
+                <div class="alert alert-warning small mb-2">
+                  <div class="fw-semibold">Failure reason</div>
+                  <div>{{ health_display.failure_reason }}</div>
+                  {% if health_display.next_action %}<div class="mt-1"><strong>Next action:</strong> {{ health_display.next_action }}</div>{% endif %}
+                </div>
+              {% endif %}
+              {% if health_display and (health_display.type == "qa" or health_display.type == "kv" or health_display.type == "list") %}
+                <div class="list-group">
+                  {% for item in health_display.questions %}
+                    <div class="list-group-item">
+                      <div class="fw-semibold small">{{ item.question }}</div>
+                      <div class="small text-muted">{{ item.answer or "No response recorded" }}</div>
+                    </div>
+                  {% endfor %}
+                </div>
+              {% elif health_display and health_display.type == "raw" %}
+                <pre class="p-3 bg-white border rounded small mb-0">{{ health_display.raw }}</pre>
+              {% endif %}
+            {% else %}
+              <div class="text-muted small">No verification checklist has been recorded yet.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="sidebar-panel sticky-lg-top" style="top: 1rem;">
+      <h2 class="h5 mb-3">Closure confirmation</h2>
+      {% if ticket.status == "CLOSED" %}
+        <div class="alert alert-success mb-3">This ticket has been closed.</div>
+      {% elif closure and closure.status == "REJECTED" %}
+        <div class="alert alert-warning mb-3">
+          <div class="fw-semibold">You reported this issue is still unresolved.</div>
+          {% if closure.rejection_reason %}<div class="small mt-1">{{ closure.rejection_reason }}</div>{% endif %}
+        </div>
+      {% elif closure and closure.status == "CONFIRMED" %}
+        <div class="alert alert-success mb-3">Confirmed at {{ closure.confirmed_at.strftime("%Y-%m-%d %H:%M") }} UTC.</div>
+      {% elif closure and closure.status == "PENDING" %}
+        <div class="verification-summary mb-3">
+          <div class="fw-semibold mb-2">Final review before signing</div>
+          <div class="d-flex justify-content-between small mb-1"><span>Proof of fix</span><span>{% if proof_files %}Uploaded{% else %}Missing{% endif %}</span></div>
+          <div class="d-flex justify-content-between small mb-1"><span>Health check</span><span>{% if health %}{{ health.result }}{% else %}Not recorded{% endif %}</span></div>
+          <div class="d-flex justify-content-between small"><span>Requester confirmation</span><span>Waiting</span></div>
+        </div>
+        <p class="text-muted small mb-2">A closure confirmation has been requested. Please sign only if the issue is resolved.</p>
+        <form method="post">
+          <input type="hidden" name="action" value="confirm_esign">
+          <label class="form-label small">Electronic signature</label>
+          <div class="border rounded bg-white">
+            <canvas id="signaturePad" class="w-100" height="160" style="touch-action: none;"></canvas>
+          </div>
+          <input type="hidden" name="signature_data" id="signatureData">
+          <div class="d-flex gap-2 mt-2">
+            <button class="btn btn-outline-secondary btn-sm" type="button" id="clearSignature">Clear</button>
+            <button class="btn btn-primary btn-sm" type="submit">Confirm closure</button>
+          </div>
+        </form>
+        <hr>
+        <form method="post">
+          <input type="hidden" name="action" value="reject_closure">
+          <label class="form-label small">If unresolved, explain what is still wrong</label>
+          <textarea class="form-control form-control-sm" name="rejection_reason" rows="3" placeholder="Example: The printer still shows the same error." required></textarea>
+          <button class="btn btn-outline-danger btn-sm mt-2 w-100" type="submit">Report issue still unresolved</button>
+        </form>
+      {% else %}
+        <div class="verification-summary">
+          <div class="fw-semibold">No confirmation requested yet</div>
+          <p class="text-muted small mb-0 mt-1">The technician will request confirmation after proof of fix and verification are ready.</p>
+        </div>
+      {% endif %}
+      <hr>
+      <div class="small text-muted">Tracking token: <code>{{ ticket.tracking_token }}</code></div>
+    </div>
+  </div>
+</div>
+<script>
+const signaturePad = document.getElementById("signaturePad");
+if (signaturePad) {
+  const ctx = signaturePad.getContext("2d");
+  let isDrawing = false;
+  let hasDrawing = false;
+
+  function resizeSignaturePad() {
+    signaturePad.width = signaturePad.offsetWidth;
+    signaturePad.height = signaturePad.offsetHeight;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#111";
+  }
+
+  function getPoint(event) {
+    const rect = signaturePad.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function startDraw(event) {
+    isDrawing = true;
+    hasDrawing = true;
+    const point = getPoint(event);
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+    signaturePad.setPointerCapture(event.pointerId);
+  }
+
+  function moveDraw(event) {
+    if (!isDrawing) return;
+    const point = getPoint(event);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+
+  function endDraw() { isDrawing = false; }
+
+  signaturePad.addEventListener("pointerdown", startDraw);
+  signaturePad.addEventListener("pointermove", moveDraw);
+  signaturePad.addEventListener("pointerup", endDraw);
+  signaturePad.addEventListener("pointerleave", endDraw);
+
+  resizeSignaturePad();
+  window.addEventListener("resize", resizeSignaturePad);
+
+  const clearBtn = document.getElementById("clearSignature");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      ctx.clearRect(0, 0, signaturePad.width, signaturePad.height);
+      hasDrawing = false;
+      const dataField = document.getElementById("signatureData");
+      if (dataField) dataField.value = "";
+    });
+  }
+
+  const form = signaturePad.closest("form");
+  if (form) {
+    form.addEventListener("submit", () => {
+      const dataField = document.getElementById("signatureData");
+      if (!dataField) return;
+      dataField.value = hasDrawing ? signaturePad.toDataURL("image/png") : "";
+    });
+  }
+}
+</script>
+{% endblock %}

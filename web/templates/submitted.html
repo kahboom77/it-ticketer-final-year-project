@@ -1,0 +1,129 @@
+﻿{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="panel">
+      <div class="page-header">
+        <div>
+          <div class="home-eyebrow">Ticket submitted</div>
+          <h1 class="h3 mb-1">Keep your tracking link</h1>
+          <p class="text-muted mb-0">Use this private link to review technician updates, proof of fix, and closure confirmation.</p>
+        </div>
+        {{ ui.status_chip(ticket.status) }}
+      </div>
+
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <div class="verification-summary h-100 bg-white">
+            <div class="text-muted small">Ticket ID</div>
+            <div class="fs-3 fw-semibold">#{{ ticket.id }}</div>
+            <div class="small text-muted">Created successfully</div>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div class="verification-summary h-100 bg-white">
+            <div class="text-muted small mb-2">Private tracking link</div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+              <code class="p-2 bg-light border rounded flex-grow-1">{{ request.host_url }}t/{{ ticket.tracking_token }}</code>
+              <a class="btn btn-primary btn-sm" href="{{ url_for('track', token=ticket.tracking_token) }}">Open tracking page</a>
+            </div>
+            <div class="small text-muted mt-2">Anyone with this link can view the ticket details.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <div class="verification-step h-100">
+            <div class="fw-semibold">1. Track progress</div>
+            <div class="small text-muted mt-1">Return to the tracking page anytime to see public technician updates.</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="verification-step h-100">
+            <div class="fw-semibold">2. Review proof of fix</div>
+            <div class="small text-muted mt-1">When work is complete, proof and verification results will appear on your tracking page.</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="verification-step h-100">
+            <div class="fw-semibold">3. Confirm closure</div>
+            <div class="small text-muted mt-1">Sign only after you agree the issue has been resolved.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card border-0 bg-light">
+        <div class="card-body">
+          <h2 class="h6 mb-3">Initial Assessment</h2>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <div class="text-muted small">Category</div>
+              <div class="fw-semibold">{{ ticket.category }}</div>
+            </div>
+            <div class="col-md-4">
+              <div class="text-muted small">Priority</div>
+              {{ ui.priority_chip(ticket.priority) }}
+            </div>
+            <div class="col-md-4">
+              <div class="text-muted small">Assigned Technician</div>
+              <div class="fw-semibold">
+                {% if ticket.assigned_technician %}{{ ticket.assigned_technician.name }} ({{ ticket.assigned_technician.skill_group }}){% else %}Unassigned{% endif %}
+              </div>
+            </div>
+            {% if ticket.ai_summary %}
+            <div class="col-12">
+              <div class="text-muted small">Issue Summary</div>
+              <div class="p-3 bg-white border rounded">{{ ticket.ai_summary }}</div>
+            </div>
+            {% endif %}
+            {% if ticket.ai_solution_suggestion %}
+            <div class="col-12">
+              <div class="text-muted small">Recommended Resolution</div>
+              <pre class="mb-0 p-3 bg-white border rounded small">{{ ticket.ai_solution_suggestion }}</pre>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-dark" href="{{ url_for('submit') }}">Submit another ticket</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('index') }}">Return home</a>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const STORAGE_KEY = "smart_ticket_tokens";
+function readSavedTokens() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    return [];
+  }
+}
+function writeSavedTokens(items) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+function saveToken(token, ticketId) {
+  if (!token) return;
+  const items = readSavedTokens();
+  const now = new Date().toISOString();
+  const existing = items.find((item) => item.token === token);
+  if (existing) {
+    existing.savedAt = now;
+    if (ticketId) existing.ticketId = ticketId;
+  } else {
+    items.unshift({ token, savedAt: now, ticketId: ticketId || "" });
+  }
+  if (items.length > 20) items.length = 20;
+  writeSavedTokens(items);
+}
+saveToken("{{ ticket.tracking_token }}", "{{ ticket.id }}");
+</script>
+{% endblock %}
